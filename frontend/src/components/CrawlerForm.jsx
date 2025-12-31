@@ -2,15 +2,48 @@ import { useState } from 'react'
 
 function CrawlerForm({ onCrawl, loading }) {
   const [url, setUrl] = useState('')
-  const [maxPages, setMaxPages] = useState(50)
+  const [maxPages, setMaxPages] = useState('1') // Store as string to allow empty
+  const [maxPagesError, setMaxPagesError] = useState('')
   const [maxDepth, setMaxDepth] = useState(3)
   const [sameDomain, setSameDomain] = useState(true)
 
+  const handleMaxPagesChange = (e) => {
+    const value = e.target.value
+    setMaxPages(value)
+    
+    // Clear error when user starts typing
+    if (maxPagesError) {
+      setMaxPagesError('')
+    }
+  }
+
+  const validateMaxPages = () => {
+    if (maxPages === '' || maxPages === null || maxPages === undefined) {
+      setMaxPagesError('Value must be between 1-50')
+      return false
+    }
+    
+    const numValue = parseInt(maxPages)
+    if (isNaN(numValue) || numValue < 1 || numValue > 50) {
+      setMaxPagesError('Value must be between 1-50')
+      return false
+    }
+    
+    setMaxPagesError('')
+    return true
+  }
+
   const handleSubmit = (e) => {
     e.preventDefault()
+    
+    // Validate maxPages before submitting
+    if (!validateMaxPages()) {
+      return
+    }
+    
     if (url.trim()) {
       onCrawl(url.trim(), {
-        maxPages,
+        maxPages: parseInt(maxPages),
         maxDepth,
         sameDomain
       })
@@ -45,12 +78,20 @@ function CrawlerForm({ onCrawl, loading }) {
               type="number"
               id="maxPages"
               value={maxPages}
-              onChange={(e) => setMaxPages(parseInt(e.target.value) || 50)}
+              onChange={handleMaxPagesChange}
+              onBlur={validateMaxPages}
               min="1"
-              max="200"
+              max="50"
               disabled={loading}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-100"
+              className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-100 ${
+                maxPagesError 
+                  ? 'border-red-300 focus:ring-red-500' 
+                  : 'border-gray-300'
+              }`}
             />
+            {maxPagesError && (
+              <p className="mt-1 text-sm text-red-600">{maxPagesError}</p>
+            )}
           </div>
           
           <div>
