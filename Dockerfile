@@ -36,11 +36,18 @@ COPY frontend/package*.json ./frontend/
 # Install dependencies
 RUN npm run install:all
 
+# Copy frontend source files needed for build
+COPY frontend/index.html ./frontend/
+COPY frontend/vite.config.js ./frontend/
+COPY frontend/tailwind.config.js ./frontend/
+COPY frontend/postcss.config.js ./frontend/
+COPY frontend/src ./frontend/src/
+
 # Build frontend
 RUN npm run client:build
 
-# Copy application files
-COPY . .
+# Copy remaining application files
+COPY backend ./backend/
 
 # Set Chrome path for Puppeteer (optional, Puppeteer will use bundled Chrome)
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=false
