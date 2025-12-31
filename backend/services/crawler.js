@@ -34,7 +34,8 @@ async function crawlWebsite(startUrl, options = {}) {
         '--no-first-run',
         '--no-zygote',
         '--single-process',
-        '--disable-gpu'
+        '--disable-gpu',
+        '--disable-blink-features=AutomationControlled'
       ],
       executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined
     });
@@ -96,6 +97,9 @@ async function crawlPage(browser, url, baseUrl, config) {
     const page = await browser.newPage();
     
     try {
+      // Set a real user agent to avoid bot detection
+      await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
+      
       await page.setViewport({
         width: viewport.width,
         height: viewport.height
@@ -104,6 +108,43 @@ async function crawlPage(browser, url, baseUrl, config) {
       await page.goto(url, { 
         waitUntil: 'networkidle2', 
         timeout: config.timeout 
+      });
+
+      // Scroll page to trigger lazy-loaded images
+      await page.evaluate(async () => {
+        await new Promise((resolve) => {
+          let totalHeight = 0;
+          const distance = 100;
+          const timer = setInterval(() => {
+            const scrollHeight = document.body.scrollHeight;
+            window.scrollBy(0, distance);
+            totalHeight += distance;
+
+            if (totalHeight >= scrollHeight) {
+              clearInterval(timer);
+              resolve();
+            }
+          }, 100);
+        });
+        
+        // Wait a bit more for images to load after scrolling
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      });
+
+      // Wait for all images to actually load
+      await page.evaluate(async () => {
+        const images = Array.from(document.querySelectorAll('img'));
+        await Promise.all(
+          images.map((img) => {
+            if (img.complete) return Promise.resolve();
+            return new Promise((resolve) => {
+              img.addEventListener('load', resolve);
+              img.addEventListener('error', resolve); // Don't fail on broken images
+              // Timeout after 5 seconds
+              setTimeout(resolve, 5000);
+            });
+          })
+        );
       });
 
       // Extract images and links
