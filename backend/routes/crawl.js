@@ -4,7 +4,7 @@ const { crawlWebsite } = require('../services/crawler');
 
 router.post('/crawl', async (req, res) => {
   try {
-    const { url } = req.body;
+    const { url, options } = req.body;
 
     if (!url) {
       return res.status(400).json({ error: 'URL is required' });
@@ -17,7 +17,15 @@ router.post('/crawl', async (req, res) => {
       return res.status(400).json({ error: 'Invalid URL format' });
     }
 
-    const results = await crawlWebsite(url);
+    // Validate and sanitize options
+    const crawlOptions = {
+      maxPages: Math.min(parseInt(options?.maxPages) || 50, 200), // Cap at 200
+      maxDepth: Math.min(parseInt(options?.maxDepth) || 3, 10),   // Cap at 10
+      sameDomain: options?.sameDomain !== false, // Default true
+      delay: Math.max(parseInt(options?.delay) || 1000, 100)      // Min 100ms
+    };
+
+    const results = await crawlWebsite(url, crawlOptions);
     res.json(results);
   } catch (error) {
     console.error('Crawl error:', error);

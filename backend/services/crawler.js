@@ -1,4 +1,5 @@
 const puppeteer = require('puppeteer');
+const { URL } = require('url');
 
 const VIEWPORTS = {
   mobile: { width: 375, height: 667, name: 'mobile' },
@@ -6,7 +7,20 @@ const VIEWPORTS = {
   desktop: { width: 1920, height: 1080, name: 'desktop' }
 };
 
-async function crawlWebsite(url) {
+// Configuration options
+const DEFAULT_OPTIONS = {
+  maxPages: 50,           // Maximum number of pages to crawl
+  maxDepth: 3,            // Maximum depth from starting URL
+  sameDomain: true,       // Only crawl same domain
+  delay: 1000,            // Delay between page requests (ms)
+  timeout: 30000          // Page load timeout
+};
+
+async function crawlWebsite(startUrl, options = {}) {
+  const config = { ...DEFAULT_OPTIONS, ...options };
+  const visited = new Set();
+  const toVisit = [{ url: startUrl, depth: 0 }];
+  const results = [];
   let browser;
 
   try {
@@ -14,72 +28,163 @@ async function crawlWebsite(url) {
       headless: 'new',
       args: ['--no-sandbox', '--disable-setuid-sandbox']
     });
-  } catch (error) {
-    throw new Error(
-      'Failed to launch browser. Please ensure Chrome/Chromium is installed. ' +
-      'Run: npx puppeteer browsers install chrome'
-    );
+
+    const baseUrl = new URL(startUrl);
+    
+    while (toVisit.length > 0 && results.length < config.maxPages) {
+      const { url, depth } = toVisit.shift();
+      
+      // Skip if already visited or exceeds depth limit
+      if (visited.has(url) || depth > config.maxDepth) {
+        continue;
+      }
+
+      visited.add(url);
+      
+      try {
+        // Crawl the page
+        const pageData = await crawlPage(browser, url, baseUrl, config);
+        results.push(pageData);
+
+        // Extract and queue new links if within depth limit
+        if (depth < config.maxDepth) {
+          const newLinks = extractLinks(pageData.links, baseUrl, visited, config);
+          newLinks.forEach(link => {
+            toVisit.push({ url: link, depth: depth + 1 });
+          });
+        }
+
+        // Rate limiting delay
+        if (toVisit.length > 0) {
+          await delay(config.delay);
+        }
+      } catch (error) {
+        console.error(`Error crawling ${url}:`, error.message);
+        // Continue with next page
+      }
+    }
+
+    return {
+      startUrl,
+      crawledAt: new Date().toISOString(),
+      totalPages: results.length,
+      totalImages: results.reduce((sum, page) => sum + page.images.length, 0),
+      pages: results
+    };
+  } finally {
+    if (browser) {
+      await browser.close();
+    }
   }
+}
 
-  try {
-    const results = [];
+async function crawlPage(browser, url, baseUrl, config) {
+  const pageResults = [];
+  let pageLinks = [];
 
-    for (const [viewportName, viewport] of Object.entries(VIEWPORTS)) {
-      const page = await browser.newPage();
-
+  for (const [viewportName, viewport] of Object.entries(VIEWPORTS)) {
+    const page = await browser.newPage();
+    
+    try {
       await page.setViewport({
         width: viewport.width,
         height: viewport.height
       });
 
-      await page.goto(url, { waitUntil: 'networkidle2', timeout: 30000 });
-
-      // Extract image data
-      const imageData = await page.evaluate(() => {
-        const images = Array.from(document.querySelectorAll('img'));
-
-        return images.map((img, index) => {
-          const rect = img.getBoundingClientRect();
-
-          return {
-            index,
-            src: img.src,
-            srcset: img.srcset || '',
-            alt: img.alt || '',
-            naturalWidth: img.naturalWidth,
-            naturalHeight: img.naturalHeight,
-            renderedWidth: Math.round(rect.width),
-            renderedHeight: Math.round(rect.height),
-            isVisible: rect.width > 0 && rect.height > 0,
-            loading: img.loading || 'auto',
-            className: img.className || '',
-            id: img.id || ''
-          };
-        });
+      await page.goto(url, { 
+        waitUntil: 'networkidle2', 
+        timeout: config.timeout 
       });
 
-      // Add viewport information to each image
-      imageData.forEach(img => {
+      // Extract images and links
+      const pageData = await page.evaluate(() => {
+        const images = Array.from(document.querySelectorAll('img'));
+        const links = Array.from(document.querySelectorAll('a[href]'));
+
+        return {
+          images: images.map((img, index) => {
+            const rect = img.getBoundingClientRect();
+            return {
+              index,
+              src: img.src,
+              srcset: img.srcset || '',
+              alt: img.alt || '',
+              naturalWidth: img.naturalWidth,
+              naturalHeight: img.naturalHeight,
+              renderedWidth: Math.round(rect.width),
+              renderedHeight: Math.round(rect.height),
+              isVisible: rect.width > 0 && rect.height > 0,
+              loading: img.loading || 'auto',
+              className: img.className || '',
+              id: img.id || ''
+            };
+          }),
+          links: links.map(link => link.href)
+        };
+      });
+
+      // Add viewport info to images
+      pageData.images.forEach(img => {
         img.viewport = viewportName;
         img.viewportWidth = viewport.width;
       });
 
-      results.push(...imageData);
+      pageResults.push(...pageData.images);
+      
+      // Store links from first viewport only (they're the same across viewports)
+      if (viewportName === 'mobile') {
+        pageLinks = pageData.links;
+      }
+
       await page.close();
+    } catch (error) {
+      await page.close();
+      throw error;
     }
-
-    // Group images by src to combine viewport data
-    const groupedImages = groupImagesBySource(results);
-
-    return {
-      url,
-      crawledAt: new Date().toISOString(),
-      totalImages: groupedImages.length,
-      images: groupedImages
-    };
-  } finally {
-    await browser.close();
   }
+
+  // Group images by source
+  const groupedImages = groupImagesBySource(pageResults);
+
+  return {
+    url,
+    images: groupedImages,
+    totalImages: groupedImages.length,
+    links: pageLinks
+  };
+}
+
+function extractLinks(links, baseUrl, visited, config) {
+  const validLinks = new Set();
+
+  links.forEach(link => {
+    try {
+      const linkUrl = new URL(link, baseUrl.href);
+      
+      // Normalize URL (remove hash, trailing slash)
+      linkUrl.hash = '';
+      if (linkUrl.pathname.endsWith('/') && linkUrl.pathname !== '/') {
+        linkUrl.pathname = linkUrl.pathname.slice(0, -1);
+      }
+      const normalizedUrl = linkUrl.href;
+
+      // Filter links
+      if (visited.has(normalizedUrl)) return;
+      if (config.sameDomain && linkUrl.origin !== baseUrl.origin) return;
+      if (linkUrl.protocol !== 'http:' && linkUrl.protocol !== 'https:') return;
+      
+      // Filter out common non-page URLs
+      const path = linkUrl.pathname.toLowerCase();
+      const skipExtensions = ['.pdf', '.jpg', '.jpeg', '.png', '.gif', '.svg', '.zip', '.exe', '.mp4', '.mp3', '.webm'];
+      if (skipExtensions.some(ext => path.endsWith(ext))) return;
+
+      validLinks.add(normalizedUrl);
+    } catch (error) {
+      // Invalid URL, skip
+    }
+  });
+
+  return Array.from(validLinks);
 }
 
 function groupImagesBySource(images) {
@@ -112,6 +217,10 @@ function groupImagesBySource(images) {
   });
 
   return Array.from(imageMap.values());
+}
+
+function delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 module.exports = { crawlWebsite };

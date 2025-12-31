@@ -1,4 +1,12 @@
-function ResultsTable({ images, selectedViewport }) {
+function ResultsTable({ pages, selectedViewport }) {
+  // Flatten all images with page context
+  const allImages = pages.flatMap(page => 
+    page.images.map(img => ({
+      ...img,
+      pageUrl: page.url
+    }))
+  );
+
   const getViewportData = (image, viewport) => {
     return image.viewports[viewport] || null
   }
@@ -8,7 +16,7 @@ function ResultsTable({ images, selectedViewport }) {
     return image.viewports[selectedViewport] !== undefined
   }
 
-  const filteredImages = images.filter(shouldShowImage)
+  const filteredImages = allImages.filter(shouldShowImage)
 
   return (
     <div className="bg-white rounded-lg shadow-sm overflow-hidden">
@@ -16,6 +24,9 @@ function ResultsTable({ images, selectedViewport }) {
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Page URL
+              </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Image Preview
               </th>
@@ -47,13 +58,21 @@ function ResultsTable({ images, selectedViewport }) {
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
             {filteredImages.map((image, index) => (
-              <tr key={index} className="hover:bg-gray-50">
+              <tr key={`${image.pageUrl}-${image.src}-${index}`} className="hover:bg-gray-50">
+                <td className="px-6 py-4">
+                  <div className="text-sm text-gray-600 max-w-xs truncate" title={image.pageUrl}>
+                    {image.pageUrl}
+                  </div>
+                </td>
                 <td className="px-6 py-4 whitespace-nowrap">
                   <img
                     src={image.src}
                     alt={image.alt || 'No alt text'}
                     className="h-16 w-16 object-cover rounded"
                     loading="lazy"
+                    onError={(e) => {
+                      e.target.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="64" height="64"%3E%3Crect width="64" height="64" fill="%23e5e7eb"/%3E%3Ctext x="50%25" y="50%25" text-anchor="middle" dy=".3em" fill="%239ca3af" font-size="10"%3EImage%3C/text%3E%3C/svg%3E';
+                    }}
                   />
                 </td>
                 <td className="px-6 py-4">

@@ -7,6 +7,8 @@ A full-stack web application that crawls websites and analyzes images across mul
 ### Backend
 - Node.js/Express server
 - Puppeteer-based web crawler
+- **Multi-page crawling** - Traverses entire websites, not just single pages
+- Configurable crawl limits (max pages, max depth, same-domain filtering)
 - Multi-viewport analysis (375px, 768px, 1920px)
 - Extracts comprehensive image data:
   - Image URLs and sources (src/srcset)
@@ -14,15 +16,17 @@ A full-stack web application that crawls websites and analyzes images across mul
   - Original dimensions (natural width/height)
   - Rendered sizes per viewport
   - Visibility status
+  - Page context (which page each image was found on)
 
 ### Frontend
 - React app built with Vite
 - Tailwind CSS styling
 - URL input with validation
+- Crawl configuration options (max pages, max depth, same-domain filter)
 - Real-time loading states
-- Interactive results table
+- Interactive results table with page context
 - Viewport filter dropdown
-- CSV export functionality
+- CSV export functionality with page URLs
 
 ## Project Structure
 
@@ -141,59 +145,126 @@ Start backend server:
 npm run server:start
 ```
 
+## Deployment
+
+### Railway (Recommended)
+
+Railway is the easiest way to deploy this application. It automatically handles Puppeteer and Chrome dependencies.
+
+#### Prerequisites
+- A GitHub account
+- A Railway account (sign up at [railway.app](https://railway.app))
+
+#### Deployment Steps
+
+1. **Push your code to GitHub**
+   ```bash
+   git init
+   git add .
+   git commit -m "Initial commit"
+   git remote add origin <your-github-repo-url>
+   git push -u origin main
+   ```
+
+2. **Deploy on Railway**
+   - Go to [railway.app](https://railway.app) and sign in
+   - Click "New Project"
+   - Select "Deploy from GitHub repo"
+   - Choose your repository
+   - Railway will automatically detect the Node.js project
+
+3. **Configure Environment Variables**
+   - In your Railway project, go to "Variables"
+   - Add: `NODE_ENV=production`
+   - Railway will automatically set `PORT`
+
+4. **Deploy**
+   - Railway will automatically:
+     - Run `npm install` in root, backend, and frontend
+     - Run `npm run build` (which builds the frontend)
+     - Run `npm start` (which starts the backend server)
+   - Your app will be live at a Railway-provided URL
+
+5. **Custom Domain (Optional)**
+   - In Railway, go to "Settings" → "Domains"
+   - Add your custom domain
+
+#### Notes
+- Railway automatically installs Chrome/Chromium for Puppeteer
+- The backend serves the frontend in production mode
+- All API routes are available at `/api/*`
+- The app will automatically rebuild on every push to your main branch
+
 ## Usage
 
-1. Open your browser and navigate to `http://localhost:3000`
+1. Open your browser and navigate to `http://localhost:3000` (or your deployed URL)
 2. Enter a website URL in the input field (e.g., `https://example.com`)
-3. Click "Crawl Website" button
-4. Wait for the analysis to complete
-5. View results in the interactive table
-6. Use the viewport filter to show specific viewport data
-7. Click "Export to CSV" to download the data
+3. Configure crawl options:
+   - **Max Pages**: Maximum number of pages to crawl (1-200)
+   - **Max Depth**: How many levels deep to crawl from the starting URL (1-10)
+   - **Same Domain Only**: Toggle to only crawl pages on the same domain
+4. Click "Crawl Website" button
+5. Wait for the analysis to complete (this may take a while for large sites)
+6. View results in the interactive table - each image shows which page it came from
+7. Use the viewport filter to show specific viewport data
+8. Click "Export to CSV" to download the data (includes page URLs)
 
 ## API Endpoints
 
 ### POST /api/crawl
 
-Crawls a website and analyzes images across all viewports.
+Crawls a website and analyzes images across all viewports and multiple pages.
 
 **Request:**
 ```json
 {
-  "url": "https://example.com"
+  "url": "https://example.com",
+  "options": {
+    "maxPages": 50,
+    "maxDepth": 3,
+    "sameDomain": true,
+    "delay": 1000
+  }
 }
 ```
 
 **Response:**
 ```json
 {
-  "url": "https://example.com",
+  "startUrl": "https://example.com",
   "crawledAt": "2025-12-30T12:00:00.000Z",
-  "totalImages": 15,
-  "images": [
+  "totalPages": 5,
+  "totalImages": 45,
+  "pages": [
     {
-      "src": "https://example.com/image.jpg",
-      "srcset": "...",
-      "alt": "Example image",
-      "naturalWidth": 1200,
-      "naturalHeight": 800,
-      "viewports": {
-        "mobile": {
-          "renderedWidth": 375,
-          "renderedHeight": 250,
-          "isVisible": true
-        },
-        "tablet": {
-          "renderedWidth": 768,
-          "renderedHeight": 512,
-          "isVisible": true
-        },
-        "desktop": {
-          "renderedWidth": 1200,
-          "renderedHeight": 800,
-          "isVisible": true
+      "url": "https://example.com",
+      "totalImages": 10,
+      "images": [
+        {
+          "src": "https://example.com/image.jpg",
+          "srcset": "...",
+          "alt": "Example image",
+          "naturalWidth": 1200,
+          "naturalHeight": 800,
+          "viewports": {
+            "mobile": {
+              "renderedWidth": 375,
+              "renderedHeight": 250,
+              "isVisible": true
+            },
+            "tablet": {
+              "renderedWidth": 768,
+              "renderedHeight": 512,
+              "isVisible": true
+            },
+            "desktop": {
+              "renderedWidth": 1200,
+              "renderedHeight": 800,
+              "isVisible": true
+            }
+          }
         }
-      }
+      ]
     }
   ]
 }

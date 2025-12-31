@@ -1,9 +1,17 @@
-function ExportButton({ data, selectedViewport }) {
+function ExportButton({ pages, selectedViewport }) {
   const exportToCSV = () => {
     const rows = []
 
+    // Flatten all images with page context
+    const allImages = pages.flatMap(page => 
+      page.images.map(img => ({
+        ...img,
+        pageUrl: page.url
+      }))
+    )
+
     // Create headers based on selected viewport
-    const headers = ['Image URL', 'Alt Text', 'Srcset', 'Original Width', 'Original Height']
+    const headers = ['Page URL', 'Image URL', 'Alt Text', 'Srcset', 'Original Width', 'Original Height']
 
     if (selectedViewport === 'all') {
       headers.push(
@@ -24,14 +32,15 @@ function ExportButton({ data, selectedViewport }) {
     rows.push(headers.join(','))
 
     // Add data rows
-    data.forEach((image) => {
+    allImages.forEach((image) => {
       if (selectedViewport !== 'all' && !image.viewports[selectedViewport]) {
         return
       }
 
       const row = [
+        `"${image.pageUrl}"`,
         `"${image.src}"`,
-        `"${image.alt || ''}"`,
+        `"${(image.alt || '').replace(/"/g, '""')}"`,
         `"${image.srcset ? 'Yes' : 'No'}"`,
         image.naturalWidth,
         image.naturalHeight,

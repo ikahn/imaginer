@@ -9,7 +9,7 @@ function App() {
   const [error, setError] = useState(null)
   const [selectedViewport, setSelectedViewport] = useState('all')
 
-  const handleCrawl = async (url) => {
+  const handleCrawl = async (url, options) => {
     setLoading(true)
     setError(null)
     setResults(null)
@@ -20,7 +20,7 @@ function App() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, options }),
       })
 
       if (!response.ok) {
@@ -42,7 +42,7 @@ function App() {
       <div className="container mx-auto px-4 py-8">
         <header className="mb-8">
           <h1 className="text-4xl font-bold text-gray-900 mb-2">Imaginer</h1>
-          <p className="text-gray-600">Website Image Crawler with Viewport Analysis</p>
+          <p className="text-gray-600">Website Image Crawler with Multi-Page Viewport Analysis</p>
         </header>
 
         <CrawlerForm onCrawl={handleCrawl} loading={loading} />
@@ -67,8 +67,10 @@ function App() {
                 <div>
                   <h2 className="text-xl font-semibold text-gray-900 mb-2">Results</h2>
                   <p className="text-sm text-gray-600">
-                    Found {results.totalImages} unique images on{' '}
-                    <span className="font-medium">{results.url}</span>
+                    Found {results.totalImages} unique images across {results.totalPages} pages
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Starting URL: <span className="font-medium">{results.startUrl}</span>
                   </p>
                   <p className="text-xs text-gray-500 mt-1">
                     Crawled at: {new Date(results.crawledAt).toLocaleString()}
@@ -91,13 +93,13 @@ function App() {
                     </select>
                   </div>
                   <div className="self-end">
-                    <ExportButton data={results.images} selectedViewport={selectedViewport} />
+                    <ExportButton pages={results.pages} selectedViewport={selectedViewport} />
                   </div>
                 </div>
               </div>
             </div>
 
-            <ResultsTable images={results.images} selectedViewport={selectedViewport} />
+            <ResultsTable pages={results.pages} selectedViewport={selectedViewport} />
           </div>
         )}
       </div>
